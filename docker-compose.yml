@@ -1,0 +1,76 @@
+services:
+  mongo:
+    image: mongo:7
+    container_name: hacknu_mongo
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    environment:
+      - MONGO_INITDB_DATABASE=hacknu
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: hacknu_backend
+    ports:
+      - "8000:8000"
+    environment:
+      - MONGODB_URL=mongodb://mongo:27017
+      - DATABASE_NAME=hacknu
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  parser:
+    build:
+      context: .
+      dockerfile: parser/Dockerfile
+    container_name: hacknu_parser
+    env_file:
+      - .env
+    environment:
+      - MONGODB_URL=mongodb://mongo:27017
+      - DATABASE_NAME=hacknu
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  enricher:
+    build:
+      context: .
+      dockerfile: enricher/Dockerfile
+    container_name: hacknu_enricher
+    env_file:
+      - .env
+    environment:
+      - MONGODB_URL=mongodb://mongo:27017
+      - DATABASE_NAME=hacknu
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: hacknu_frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - REACT_APP_API_URL=http://localhost:8000/api
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  mongo_data:
